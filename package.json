@@ -1,6 +1,6 @@
 {
   "name": "@webkernelai/next",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Official Next.js SDK for WebKernelAI. Implements real-time Edge WAF filtering, cryptographic HMAC-SHA256 verification, secure production HTTP headers, and dynamic AEO JSON-LD schemas.",
   "homepage": "https://webkernelai.com",
   "repository": {
@@ -64,7 +64,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "node --test dist/tests/**/*.test.js || tsx tests/signer.test.ts",
+    "test": "npx tsx tests/core.test.ts && npx tsx tests/middleware.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [

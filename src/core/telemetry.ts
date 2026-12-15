@@ -84,9 +84,11 @@ export class TelemetryCollector {
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const nonce = Math.random().toString(36).slice(2, 14);
       const path = '/api/v1/security/telemetry/ingest';
-      const signature = await Signer.sign(
-        this.secretKey,
-        `POST\n${path}\n${timestamp}\n${nonce}\n${await Signer.sha256(bodyStr)}`
+      const signature = await Signer.generateSignature(
+        bodyStr,
+        timestamp,
+        nonce,
+        this.secretKey
       );
 
       await fetch(`${this.apiUrl}${path}`, {

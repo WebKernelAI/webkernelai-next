@@ -1,6 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server.js';
+﻿import { NextRequest, NextResponse } from 'next/server.js';
 import { Signer } from '../core/signer.js';
 import { WebKernelConfig, HandshakePayload } from '../types.js';
+
+/** Keep in step with package.json. */
+const SDK_VERSION = '1.1.1';
 
 export function createWebKernelApiHandler(config: WebKernelConfig = {}) {
   const siteId = config.siteId || process.env.WEBKERNELAI_SITE_ID || '';
@@ -32,7 +35,7 @@ export function createWebKernelApiHandler(config: WebKernelConfig = {}) {
         timestamp: Date.now(),
         nonce: Signer.generateNonce(16),
         status: 'active',
-        version: '1.0.0',
+        version: SDK_VERSION,
         platform: 'Next.js',
         runtime: {
           nodeVersion,
@@ -98,7 +101,7 @@ export function createWebKernelApiHandler(config: WebKernelConfig = {}) {
           status: 'ok',
           success: true,
           message: 'WebKernelAI Next.js SDK Active',
-          version: '1.0.1',
+          version: SDK_VERSION,
           platform: 'Next.js',
           site_id: siteId,
           capabilities: [

@@ -5,6 +5,7 @@ export interface WebKernelConfig {
   waf?: WafOptions;
   securityHeaders?: boolean | SecurityHeadersOptions;
   rateLimit?: RateLimitOptions;
+  trustedProxies?: string[];
   debug?: boolean;
 }
 

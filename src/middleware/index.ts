@@ -5,6 +5,54 @@ import { getSecurityHeaders } from '../core/headers.js';
 import { RateLimiter } from '../core/rate-limiter.js';
 import { TelemetryCollector } from '../core/telemetry.js';
 
+const STATIC_ASSET_EXTENSIONS = new Set([
+  'js', 'mjs', 'cjs', 'css', 'map',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico',
+  'woff', 'woff2', 'ttf', 'eot', 'otf',
+  'mp4', 'webm', 'mp3', 'wav', 'pdf',
+]);
+
+/**
+ * Returns true only for Next.js internal paths, /favicon.ico, or paths whose
+ * final segment has a known static-asset extension.
+ */
+export function isStaticAssetPath(pathname: string): boolean {
+  if (pathname.startsWith('/_next') || pathname.startsWith('/favicon.ico')) {
+    return true;
+  }
+  const lastSegment = pathname.split('/').pop() || '';
+  const dotIndex = lastSegment.lastIndexOf('.');
+  if (dotIndex <= 0) {
+    return false;
+  }
+  const ext = lastSegment.slice(dotIndex + 1).toLowerCase();
+  return STATIC_ASSET_EXTENSIONS.has(ext);
+}
+
+/**
+ * Resolves the client IP address. Only trusts x-real-ip / x-forwarded-for when
+ * trustedProxies is configured and matches the socket IP (or includes '*').
+ */
+export function resolveClientIp(request: NextRequest, trustedProxies?: string[]): string {
+  const socketIp = (request as NextRequest & { ip?: string }).ip || '';
+  const isTrustedProxy =
+    Array.isArray(trustedProxies) &&
+    trustedProxies.length > 0 &&
+    (trustedProxies.includes('*') || (socketIp !== '' && trustedProxies.includes(socketIp)));
+
+  if (!isTrustedProxy) {
+    return socketIp;
+  }
+
+  return (
+    request.headers.get('x-real-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    socketIp
+  );
+}
+
+let warnedNoClientIp = false;
+
 export function createWebKernelMiddleware(config: WebKernelConfig = {}) {
   const waf = new Waf(config.waf);
   const rateLimiter = config.rateLimit?.enabled !== false ? new RateLimiter(config.rateLimit) : null;
@@ -17,6 +65,12 @@ export function createWebKernelMiddleware(config: WebKernelConfig = {}) {
       ? new TelemetryCollector(apiUrl, siteId, hmacSecret)
       : null;
 
+  const trustedProxies =
+    config.trustedProxies ??
+    (process.env.WEBKERNELAI_TRUSTED_PROXIES
+      ? process.env.WEBKERNELAI_TRUSTED_PROXIES.split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined);
+
   return async function webKernelMiddleware(request: NextRequest) {
     // Connected-Only Gate: bypass protection until siteId & hmacSecret are configured
     if (!siteId || !hmacSecret) {
@@ -24,23 +78,22 @@ export function createWebKernelMiddleware(config: WebKernelConfig = {}) {
     }
     const { pathname, searchParams } = request.nextUrl;
 
-    // Skip Next.js internal static assets & telemetry
-    if (
-      pathname.startsWith('/_next') ||
-      pathname.startsWith('/favicon.ico') ||
-      pathname.includes('.')
-    ) {
+    // Skip Next.js internal static assets & known static file extensions
+    if (isStaticAssetPath(pathname)) {
       return NextResponse.next();
     }
 
-    // Resolve client IP (supporting Vercel / Cloudflare headers)
-    const clientIp =
-      request.headers.get('x-real-ip') ||
-      request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-      '';
+    const clientIp = resolveClientIp(request, trustedProxies);
 
     // 1. Rate Limiting Check
-    if (rateLimiter) {
+    // Next.js 15 removed request.ip, so without trustedProxies there may be no IP at all.
+    // Counting every visitor under one empty key would let one client rate-limit everybody,
+    // so skip rate limiting until a trusted proxy (for example ['*'] on Vercel) is configured.
+    if (rateLimiter && !clientIp && !warnedNoClientIp) {
+      warnedNoClientIp = true;
+      console.warn('[WebKernelAI] Rate limiting is off: no client IP. Set trustedProxies (or WEBKERNELAI_TRUSTED_PROXIES) to your proxy, e.g. "*" on Vercel.');
+    }
+    if (rateLimiter && clientIp) {
       const { allowed } = rateLimiter.check(clientIp);
       if (!allowed) {
         telemetry?.recordRequest({
