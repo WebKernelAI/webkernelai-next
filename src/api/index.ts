@@ -3,7 +3,7 @@ import { Signer } from '../core/signer.js';
 import { WebKernelConfig, HandshakePayload } from '../types.js';
 
 /** Keep in step with package.json. */
-const SDK_VERSION = '1.1.1';
+const SDK_VERSION = '1.2.0';
 
 export function createWebKernelApiHandler(config: WebKernelConfig = {}) {
   const siteId = config.siteId || process.env.WEBKERNELAI_SITE_ID || '';
@@ -104,16 +104,9 @@ export function createWebKernelApiHandler(config: WebKernelConfig = {}) {
           version: SDK_VERSION,
           platform: 'Next.js',
           site_id: siteId,
-          capabilities: [
-            'ping',
-            'info',
-            'control-config',
-            'security-hardening',
-            'security-headers-apply',
-            'advanced-security',
-            'text-controls',
-            'schemas',
-          ],
+          // Only what this handler really answers. WAF, rate limiting, security headers and
+          // request telemetry run in the middleware and need no dashboard command.
+          capabilities: ['ping', 'info'],
           health: {
             status: 'healthy',
             uptime: process.uptime ? Math.floor(process.uptime()) : 0,

@@ -37,6 +37,23 @@ export class Signer {
   /**
    * Generate HMAC-SHA256 request signature.
    */
+  /** HMAC-SHA256 of an already-built message, as hex. */
+  public static async hmacHex(message: string, secret: string): Promise<string> {
+    const crypto = this.getCrypto();
+    const encoder = new TextEncoder();
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sig = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(message));
+    return Array.from(new Uint8Array(sig))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
   public static async generateSignature(
     payload: string,
     timestamp: string | number,
@@ -79,8 +96,8 @@ export class Signer {
     const now = Math.floor(Date.now() / 1000);
     const ts = typeof timestamp === 'string' ? parseInt(timestamp, 10) : timestamp;
 
-    if (maxAgeSeconds > 0 && Math.abs(now - ts) > maxAgeSeconds) {
-      return false; // Expired or future timestamp (replay attack prevention)
+    if (!Number.isFinite(ts) || (maxAgeSeconds > 0 && Math.abs(now - ts) > maxAgeSeconds)) {
+      return false; // Invalid, expired, or future timestamp (replay attack prevention)
     }
 
     const expectedSignature = await this.generateSignature(payload, timestamp, nonce, secret);

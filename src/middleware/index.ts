@@ -57,8 +57,15 @@ export function createWebKernelMiddleware(config: WebKernelConfig = {}) {
   const waf = new Waf(config.waf);
   const rateLimiter = config.rateLimit?.enabled !== false ? new RateLimiter(config.rateLimit) : null;
   const securityHeaders = getSecurityHeaders(config.securityHeaders ?? true);
-  const hmacSecret = ((config as Record<string, unknown>).hmacSecret as string | undefined) || process.env.WEBKERNELAI_HMAC_SECRET || '';
-  const apiUrl = config.apiUrl || process.env.WEBKERNELAI_API_URL || '';
+  // The dashboard and the SDK Hub hand out a "pairing secret"; older docs called it the HMAC
+  // secret. Accept either name so the middleware is never silently left switched off.
+  const hmacSecret =
+    ((config as Record<string, unknown>).hmacSecret as string | undefined) ||
+    config.pairingSecret ||
+    process.env.WEBKERNELAI_HMAC_SECRET ||
+    process.env.WEBKERNELAI_PAIRING_SECRET ||
+    '';
+  const apiUrl = config.apiUrl || process.env.WEBKERNELAI_API_URL || 'https://api.webkernelai.com';
   const siteId = config.siteId || process.env.WEBKERNELAI_SITE_ID || '';
   const telemetry =
     apiUrl && siteId && hmacSecret

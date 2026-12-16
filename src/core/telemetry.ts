@@ -56,7 +56,9 @@ export class TelemetryCollector {
       this.requestBuffer.shift();
     }
     this.requestBuffer.push(req);
-    if (this.requestBuffer.length >= this.flushThreshold) {
+    // Blocked and rate-limited requests go out at once, like the PHP SDK: serverless and edge
+    // instances are short-lived, so waiting for a full buffer could lose them.
+    if (req.outcome !== 'ALLOWED' || this.requestBuffer.length >= this.flushThreshold) {
       void this.flush();
     }
   }
@@ -82,12 +84,13 @@ export class TelemetryCollector {
     try {
       const bodyStr = JSON.stringify({ requests, security_events });
       const timestamp = Math.floor(Date.now() / 1000).toString();
-      const nonce = Math.random().toString(36).slice(2, 14);
+      const nonce = Signer.generateNonce(32);
       const path = '/api/v1/security/telemetry/ingest';
-      const signature = await Signer.generateSignature(
-        bodyStr,
-        timestamp,
-        nonce,
+      // The ingest endpoint verifies METHOD\nPATH\nTIMESTAMP\nNONCE\nSHA256(body), the same
+      // string the PHP SDK and WordPress plugin sign.
+      const bodyHash = await Signer.sha256(bodyStr);
+      const signature = await Signer.hmacHex(
+        `POST\n${path}\n${timestamp}\n${nonce}\n${bodyHash}`,
         this.secretKey
       );
 
@@ -99,6 +102,7 @@ export class TelemetryCollector {
           'X-WebKernelAI-Timestamp': timestamp,
           'X-WebKernelAI-Nonce': nonce,
           'X-WebKernelAI-Signature': signature,
+          'X-WebKernelAI-Integration': 'nextjs_sdk',
         },
         body: bodyStr,
       });

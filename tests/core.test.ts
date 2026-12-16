@@ -26,6 +26,26 @@ test('Signer: generates and verifies HMAC-SHA256 signature matching protocol', a
   const expiredSignature = await Signer.generateSignature(payload, expiredTimestamp, nonce, secret);
   const isExpired = await Signer.verifySignature(payload, expiredTimestamp, nonce, expiredSignature, secret, 300);
   assert.equal(isExpired, false);
+
+  // Non-numeric (NaN) timestamp must be rejected
+  const nanSignature = await Signer.generateSignature(payload, 'not-a-number', nonce, secret);
+  const isNanValid = await Signer.verifySignature(payload, 'not-a-number', nonce, nanSignature, secret, 300);
+  assert.equal(isNanValid, false);
+
+  // Missing/empty timestamp must be rejected
+  const emptyTsSig = await Signer.generateSignature(payload, '', nonce, secret);
+  const isEmptyTsValid = await Signer.verifySignature(payload, '', nonce, emptyTsSig, secret, 300);
+  assert.equal(isEmptyTsValid, false);
+
+  // Future timestamp outside allowed clock skew (>300s) must be rejected
+  const futureTimestamp = timestamp + 400;
+  const futureSig = await Signer.generateSignature(payload, futureTimestamp, nonce, secret);
+  const isFutureValid = await Signer.verifySignature(payload, futureTimestamp, nonce, futureSig, secret, 300);
+  assert.equal(isFutureValid, false);
+
+  // Invalid signature must be rejected
+  const isInvalidSig = await Signer.verifySignature(payload, timestamp, nonce, '0'.repeat(64), secret, 300);
+  assert.equal(isInvalidSig, false);
 });
 
 test('Waf: intercepts SQL injection and XSS payloads', () => {
